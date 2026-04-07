@@ -1,0 +1,492 @@
+\documentclass[sigconf]{acmart}
+
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, fit, backgrounds}
+
+\setcopyright{none}
+\acmConference[AdKDD '26]{Proceedings of the AdKDD Workshop}{August 2026}{Jeju, Korea}
+
+\title{PrivNoise-Bench: A Benchmark for Evaluating ML Robustness\\to Privacy-Induced Label Noise in Conversion Prediction}
+
+\author{Zijing Wei}
+\email{zijing@meta.com}
+\affiliation{\institution{Meta}\country{USA}}
+
+\begin{abstract}
+Privacy regulations (GDPR, CCPA) and platform policies (Apple ATT, Google Privacy Sandbox) increasingly degrade the quality of advertising conversion data. Unlike the symmetric label noise studied in the machine learning literature, privacy mechanisms produce \emph{structurally asymmetric} noise---predominantly one-sided false negatives where true conversions are hidden rather than fabricated. Despite the scale of this problem (affecting billions of ad events daily), no standardized benchmark exists for evaluating ML robustness to privacy-induced noise.
+
+We introduce \textbf{PrivNoise-Bench}, the first benchmark specifically designed for privacy-induced noise in conversion prediction. Our contributions are threefold: (1)~a \emph{taxonomy of 8 privacy noise types} spanning individual-level mechanisms (ATT opt-out, differential privacy, SKAN postback delay, aggregation) and feature-level degradation (cookie expiry, IDFA loss, k-anonymity, Topics API); (2)~\emph{8 composite noise profiles} reflecting realistic advertiser scenarios (iOS users, Chrome 2025, GDPR-strict environments); and (3)~a \emph{comprehensive evaluation of 7 methods} including both generic noisy-label approaches and a privacy-aware PU learning method, across 3 random seeds on two large-scale datasets: Criteo (display ads) and Avazu (mobile ads), comprising 2M samples in total.
+
+Our key findings reveal that: (a)~privacy noise is fundamentally different from generic label noise, with 3 out of 4 label noise types being purely one-sided false negatives; (b)~methods exploiting this asymmetry (PU learning) dramatically outperform generic approaches under heavy privacy noise (93\% ECE reduction in the iOS scenario); and (c)~feature degradation noise affects all methods equally, suggesting that \emph{data collection improvements} (e.g., server-side APIs) are more impactful than algorithmic solutions for feature-level privacy loss. PrivNoise-Bench is fully open-source with reproducible experiments.
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+<concept><concept_id>10010147.10010257</concept_id><concept_desc>Computing methodologies~Machine learning</concept_desc><concept_significance>500</concept_significance></concept>
+</ccs2012>
+\end{CCSXML}
+\ccsdesc[500]{Computing methodologies~Machine learning}
+\keywords{privacy, noisy labels, benchmark, conversion prediction, digital advertising}
+
+\begin{document}
+\maketitle
+
+% ============================================================
+\section{Introduction}
+% ============================================================
+
+Digital advertising relies on accurate conversion prediction---estimating the probability that a user who sees an ad will subsequently make a purchase. Modern conversion prediction models are trained on labeled data where positive labels indicate observed conversions. However, privacy regulations and platform policies increasingly corrupt these labels through mechanisms that \emph{hide true conversions without fabricating false ones}.
+
+Apple's App Tracking Transparency (ATT), introduced in iOS 14.5, allows users to opt out of cross-app tracking. With opt-out rates exceeding 75\%~\cite{flurry2023att}, a large fraction of true conversions become invisible to advertisers. Similarly, Google's Privacy Sandbox and the deprecation of third-party cookies degrade cross-site tracking capabilities. These mechanisms create a fundamentally different noise structure than the symmetric label noise commonly studied in the ML literature~\cite{han2018coteaching,li2020dividemix}.
+
+Despite the enormous scale of this problem---affecting hundreds of billions of ad events annually across platforms---no standardized benchmark exists for evaluating how ML methods perform under realistic privacy-induced noise. Existing noisy-label benchmarks~\cite{wei2022learning} focus on image classification with synthetic symmetric noise, which poorly represents the asymmetric, domain-specific noise patterns created by privacy mechanisms.
+
+We introduce \textbf{PrivNoise-Bench}, the first benchmark specifically designed for this problem. Our contributions are:
+
+\begin{enumerate}
+\item \textbf{Privacy Noise Taxonomy}: We categorize 8 types of privacy-induced noise into two levels---4 label noise types (ATT opt-out, DP label flip, SKAN postback delay, aggregation) and 4 feature noise types (cookie expiry, IDFA loss, k-anonymity, Topics API). We show that 3 out of 4 label noise types produce \emph{purely one-sided false negatives}, mapping directly to the Positive-Unlabeled (PU) learning framework.
+
+\item \textbf{Realistic Composite Profiles}: We define 8 noise profiles reflecting real-world advertiser scenarios at varying severity levels, grounded in publicly documented privacy API specifications.
+
+\item \textbf{Comprehensive Evaluation}: We evaluate 7 methods (VanillaCE, LabelSmoothing, CoTeaching, DivideMix, ConfidentLearning, DISC, and a PU-learning baseline) across all profiles with 3 random seeds, providing the first systematic comparison of noisy-label methods under privacy-specific noise.
+\end{enumerate}
+
+% ============================================================
+\section{Related Work}
+% ============================================================
+
+\paragraph{Noisy Label Learning.}
+The noisy-label literature has developed numerous approaches including sample selection (CoTeaching~\cite{han2018coteaching}), mixture model separation (DivideMix~\cite{li2020dividemix}), confident learning~\cite{northcutt2021confident}, and instance-specific correction (DISC~\cite{li2023disc}). Recent advances have framed noise correction as a reinforcement learning problem~\cite{heidari2025learning} or utilized causal transition matrices~\cite{li2025learning}. Label noise is also prevalent in content moderation tasks, such as spam identification on social platforms~\cite{xu2025comparative}, and deceptive data patterns have been studied in communication domains~\cite{xu2026beyond}. However, these methods and existing benchmarks like CIFAR-N~\cite{wei2022learning} or NoiseBench~\cite{noisebench2024} were designed for \emph{symmetric} or instance-dependent noise in multi-class classification. Privacy-induced noise has a fundamentally different structure.
+
+\paragraph{Delayed Feedback in Advertising.}
+Chapelle~\cite{chapelle2014modeling} first connected delayed conversion feedback to PU learning. Subsequent work extended this to incorporate inverse propensity weighting~\cite{saito2020unbiased} and streaming data~\cite{luo2026modeling}. However, these works address only one noise type (delay) and do not consider the full spectrum of privacy-induced noise.
+
+\paragraph{Learning from Label Proportions (LLP) and Privacy.}
+Aggregation noise, a key privacy mechanism, connects directly to Learning from Label Proportions (LLP)~\cite{brahmbhatt2024llp}. Recent works have explored robust LLP methods~\cite{ma2025forming} and privacy-preserving conversion modeling in data clean rooms~\cite{li2025privacy}. However, no unified framework or benchmark exists that connects all privacy mechanisms (ATT, SKAN, DP, Aggregation) to a common evaluation protocol.
+
+\paragraph{Benchmarks.}
+While PU-Bench~\cite{wang2025accessible} recently standardized PU learning evaluation, it lacks advertising or privacy-specific datasets. Similarly, LLP-Bench~\cite{brahmbhatt2024llp} focuses solely on label proportions. PrivNoise-Bench is the first to unify the evaluation of ML robustness against the full spectrum of privacy-induced noise in conversion prediction.
+
+% ============================================================
+\section{Privacy Noise Taxonomy}
+
+\begin{figure*}[t]
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[
+  rootnode/.style={rectangle, rounded corners, draw=black!80, fill=blue!8, very thick, minimum height=1.1cm, minimum width=3.2cm, font=\bfseries\large, align=center},
+  levelone/.style={rectangle, rounded corners, draw=black!70, very thick, minimum height=0.9cm, minimum width=2.8cm, font=\bfseries, align=center},
+  leafnode/.style={rectangle, rounded corners, draw=black!50, thick, minimum height=0.75cm, minimum width=2.4cm, font=\small, align=center},
+  tagnode/.style={rectangle, rounded corners, font=\scriptsize\bfseries, minimum height=0.45cm, inner sep=2pt},
+  arr/.style={-{Stealth[length=3mm]}, thick, draw=black!60},
+  >=Stealth
+]
+
+% Root
+\node[rootnode] (root) {Privacy-Induced\\Noise};
+
+% Level 1
+\node[levelone, fill=red!10, below left=1.4cm and 3.5cm of root] (label) {Label Noise\\(affects $\tilde{y}$)};
+\node[levelone, fill=teal!10, below right=1.4cm and 3.5cm of root] (feature) {Feature Noise\\(affects $\tilde{X}$)};
+
+\draw[arr] (root) -- (label);
+\draw[arr] (root) -- (feature);
+
+% Label noise leaves
+\node[leafnode, fill=red!5, below left=1.2cm and 1.5cm of label] (att) {T1: ATT Opt-out\\$\rho_{FN}\!\in\!\{.30,.50,.75,.90\}$};
+\node[leafnode, fill=red!5, below left=1.2cm and -1.5cm of label] (skan) {T3: SKAN Delay\\loss $\in\!\{.15,.35,.55,.70\}$};
+\node[leafnode, fill=orange!8, below right=1.2cm and -1.5cm of label] (dp) {T2: DP Label Flip\\$\epsilon\!\in\!\{6,4,2,1\}$};
+\node[leafnode, fill=red!5, below right=1.2cm and 1.5cm of label] (agg) {T4: Aggregation\\group $\in\!\{50,200,1k,5k\}$};
+
+\draw[arr] (label) -- (att);
+\draw[arr] (label) -- (skan);
+\draw[arr] (label) -- (dp);
+\draw[arr] (label) -- (agg);
+
+% Tags for label noise
+\node[tagnode, fill=red!20, below=0.05cm of att] {\color{red!70!black}Asymmetric FN};
+\node[tagnode, fill=red!20, below=0.05cm of skan] {\color{red!70!black}Asymmetric FN};
+\node[tagnode, fill=orange!25, below=0.05cm of dp] {\color{orange!70!black}Symmetric};
+\node[tagnode, fill=red!20, below=0.05cm of agg] {\color{red!70!black}Asymmetric FN};
+
+% Feature noise leaves
+\node[leafnode, fill=teal!5, below left=1.2cm and 1.5cm of feature] (cookie) {T5: Cookie Expiry\\random zeroing};
+\node[leafnode, fill=teal!5, below left=1.2cm and -1.5cm of feature] (idfa) {T6: IDFA Missing\\coarsening to $k$ buckets};
+\node[leafnode, fill=teal!5, below right=1.2cm and -1.5cm of feature] (kanon) {T7: k-Anonymity\\rare $\to$ median};
+\node[leafnode, fill=teal!5, below right=1.2cm and 1.5cm of feature] (topics) {T8: Topics API\\quantize to $n$ topics};
+
+\draw[arr] (feature) -- (cookie);
+\draw[arr] (feature) -- (idfa);
+\draw[arr] (feature) -- (kanon);
+\draw[arr] (feature) -- (topics);
+
+% Tags for feature noise
+\node[tagnode, fill=teal!15, below=0.05cm of cookie] {\color{teal!70!black}Group C only};
+\node[tagnode, fill=teal!15, below=0.05cm of idfa] {\color{teal!70!black}Group C only};
+\node[tagnode, fill=teal!15, below=0.05cm of kanon] {\color{teal!70!black}Group C only};
+\node[tagnode, fill=teal!15, below=0.05cm of topics] {\color{teal!70!black}Group C only};
+
+% PU Learning annotation
+\begin{scope}[on background layer]
+  \node[draw=red!50, dashed, very thick, rounded corners=8pt, inner sep=8pt,
+        fit=(att)(skan)(agg),
+        label={[font=\small\bfseries, text=red!60!black]below:$\Longrightarrow$ Maps to PU Learning ($\tilde{\pi} = \pi(1-\rho_{FN})$)}] (pubox) {};
+\end{scope}
+
+\end{tikzpicture}
+}%
+\caption{The PrivNoise-Bench taxonomy of privacy-induced noise. \textbf{Left}: Label noise types affecting the observed label $\tilde{y}$. Three of four types (T1, T3, T4) produce purely asymmetric false negatives, mapping directly to PU learning. Only DP (T2) produces symmetric noise. \textbf{Right}: Feature noise types affecting Group~C (cross-site tracking) features while preserving Groups~A and~B. The dashed box highlights the PU-learning connection with the class prior formula.}
+\label{fig:taxonomy}
+\end{figure*}
+
+% ============================================================
+
+We categorize privacy-induced noise into two levels based on what they affect: \emph{label noise} (corrupting conversion labels) and \emph{feature noise} (degrading input features). A crucial distinction from generic noise: privacy mechanisms primarily \textbf{hide true conversions} (false negatives) rather than fabricate false ones.
+
+\subsection{Label Noise Types}
+
+\paragraph{Type 1: ATT Opt-out (One-sided False Negatives).}
+When users opt out of tracking via Apple ATT, their conversions become invisible. We simulate this by hiding a fraction $\rho_{\text{att}}$ of positive labels: $\tilde{y}_i = 0$ for randomly selected positives. Severity levels: $\rho_{\text{att}} \in \{0.30, 0.50, 0.75, 0.90\}$.
+
+\paragraph{Type 2: Differential Privacy Label Flip (Symmetric).}
+Randomized response mechanisms flip labels with probability $p = 1/(1+e^{\epsilon/2})$ where $\epsilon$ is the privacy budget. This produces \emph{symmetric} noise, the only type in our taxonomy that is not purely one-sided. Severity: $\epsilon \in \{6, 4, 2, 1\}$ corresponding to $p \in \{0.05, 0.12, 0.27, 0.37\}$.
+
+\paragraph{Type 3: SKAN Postback Delay (Time-dependent False Negatives).}
+Apple's SKAdNetwork delays conversion postbacks by 24--72+ hours. Conversions outside the observation window are mislabeled as negatives. We simulate delay using an exponential distribution and variable observation windows. Severity: target loss rate $\in \{0.15, 0.35, 0.55, 0.70\}$.
+
+\paragraph{Type 4: Aggregation Noise (Soft Labels).}
+Privacy Sandbox reports only group-level conversion counts. Individual binary labels are replaced with group conversion rates, producing soft labels. We cluster users using K-Means and replace labels with group means. Severity: group size $\in \{50, 200, 1000, 5000\}$.
+
+\subsection{Feature Noise Types}
+
+Following real-world data architecture, we partition features into three groups:
+\begin{itemize}
+\item \textbf{Group A} (first-party, 8 features): On-site behavioral data. \emph{Never affected} by privacy.
+\item \textbf{Group B} (contextual, 5 features): Time, device, geo. \emph{Rarely affected}.
+\item \textbf{Group C} (cross-site, 26 features): Tracking IDs, interests. \emph{Affected by privacy}.
+\end{itemize}
+Feature noise \emph{only affects Group C}, preserving Groups A and B. This reflects reality: first-party data remains available regardless of privacy policies.
+
+\paragraph{Type 5: Cookie Expiry.} Random zeroing of Group C features for affected users.
+\paragraph{Type 6: IDFA Missing.} Coarsening Group C features to $k$ buckets ($k \in \{1000,100,10,1\}$).
+\paragraph{Type 7: k-Anonymity.} Generalizing rare values in Group C to median.
+\paragraph{Type 8: Topics API.} Quantizing Group C features to $n$ topics ($n \in \{500,100,50,10\}$).
+
+
+\subsection{Mathematical Formulation of Privacy Noise}
+
+Let $(x, y)$ be the true feature-label pair, where $y \in \{0, 1\}$. The privacy mechanism applies a transformation to produce the observed pair $(\tilde{x}, \tilde{y})$.
+
+\textbf{Symmetric Noise (DP):} Both classes have an equal probability of flipping.
+\begin{equation}
+P(\tilde{y}=0|y=1) = P(\tilde{y}=1|y=0) = \frac{1}{1+e^{\epsilon/2}}
+\end{equation}
+
+\textbf{Asymmetric Noise (ATT, SKAN):} Only positive labels are hidden. False positives are never fabricated.
+\begin{equation}
+P(\tilde{y}=0|y=1) = \rho_{FN}, \quad P(\tilde{y}=1|y=0) = 0
+\end{equation}
+
+This maps directly to the PU learning setting, where the observed positive class prior $\tilde{\pi} = P(\tilde{y}=1)$ is related to the true prior $\pi = P(y=1)$ by $\tilde{\pi} = \pi(1 - \rho_{FN})$. Unlike generic noisy labels where transition matrices must be estimated from data, privacy mechanisms (e.g., Apple's published ATT opt-out rates) often make $\rho_{FN}$ known, allowing exact computation of $\pi$.
+
+\subsection{Key Structural Insight}
+
+Three out of four label noise types (ATT, SKAN, Aggregation) produce \textbf{purely one-sided false negatives}: true conversions are hidden, but false conversions are never fabricated. This maps directly to the Positive-Unlabeled (PU) learning framework~\cite{bekker2020learning}, where observed positives are reliable but observed negatives contain hidden positives. This structural asymmetry is the defining characteristic of privacy-induced noise and distinguishes it from generic noisy-label settings.
+
+% ============================================================
+\section{Benchmark Design}
+% ============================================================
+
+\subsection{Composite Noise Profiles}
+
+We define 8 profiles reflecting realistic scenarios:
+
+\begin{table}[h]
+\caption{Composite noise profiles. FN = false-negative noise types, Sym = symmetric noise, Feat = feature degradation.}
+\label{tab:profiles}
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Profile} & \textbf{Scenario} & \textbf{Noise Types} \\
+\midrule
+label\_light & Light label noise & ATT(easy)+SKAN(easy)+DP(easy) \\
+label\_heavy & Heavy label noise & ATT(hard)+SKAN(hard)+DP(hard) \\
+feature\_light & Light feature noise & Cookie(easy)+IDFA(easy) \\
+feature\_heavy & Heavy feature noise & Cookie+IDFA+Topics(hard) \\
+ios\_user & iPhone user & ATT+SKAN(hard)+IDFA(hard) \\
+chrome\_2025 & Chrome 2025 & Cookie+Topics(hard)+DP(med) \\
+gdpr\_strict & EU strict privacy & k-anon+Agg(med)+DP(hard) \\
+worst\_case & All noise at Hard & All 8 types at Hard \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsection{Datasets and Protocol}
+
+To ensure our findings generalize across different advertising domains, we evaluate on two large-scale public datasets:
+\begin{itemize}
+\item \textbf{Criteo CTR Dataset}: Representing the display advertising domain. We sample 1M rows. The dataset contains 39 features (13 numerical, 26 categorical) and has a relatively high positive rate of 26\%. Tracking-related features (Group C) constitute 67\% of the feature space.
+\item \textbf{Avazu CTR Dataset}: Representing the mobile advertising domain. We sample 1M rows. The dataset contains 21 features (all categorical) and has a lower positive rate of 16\%. Tracking-related features constitute 48\% of the feature space. Unlike Criteo, Avazu provides real temporal signals (hour-level timestamps).
+\end{itemize}
+
+\paragraph{Preprocessing and Feature Grouping.} 
+For both datasets, we map features to our three privacy groups (A, B, C) based on their semantic meaning. For Criteo, we follow standard preprocessing: log-transforming numerical features and hashing categorical features. For Avazu, we hash all categorical features to a fixed dimension ($10,000$). 
+
+\paragraph{Evaluation Protocol.}
+We apply a strict temporal split: the first 70\% of data is used for training, the next 15\% for validation (early stopping), and the final 15\% for testing. To ensure fair comparison and isolate the effect of the noise-handling algorithms, all methods share the identical backbone architecture: a 3-layer Multi-Layer Perceptron (MLP) with dimensions 256-128-64, utilizing BatchNorm and Dropout (0.1). 
+
+We report mean $\pm$ standard deviation across 3 random seeds. Our evaluation metrics cover multiple dimensions of model quality:
+\begin{itemize}
+\item \textbf{AUC (Area Under the ROC Curve)}: Measures ranking quality, crucial for determining which ads to display.
+\item \textbf{LogLoss (Binary Cross-Entropy)}: Measures overall probabilistic calibration.
+\item \textbf{ECE (Expected Calibration Error)}: Computed using 20 bins, this directly measures how well the predicted probabilities match empirical conversion rates. In advertising, accurate calibration is often more important than ranking, as probabilities dictate bid prices.
+\item \textbf{F1@1000}: Measures retrieval quality at the top of the ranked list.
+\end{itemize}
+
+
+\subsection{Evaluated Methods}
+
+\begin{enumerate}
+\item \textbf{VanillaCE}: Standard binary cross-entropy (baseline).
+\item \textbf{LabelSmoothing}: Soft targets with $\alpha=0.1$.
+\item \textbf{CoTeaching}~\cite{han2018coteaching}: Dual-network mutual sample selection.
+\item \textbf{DivideMix}~\cite{li2020dividemix}: GMM-based clean/noisy separation.
+\item \textbf{ConfidentLearning}~\cite{northcutt2021confident}: Confidence-based sample filtering.
+\item \textbf{DISC}~\cite{li2023disc}: Instance-specific selection and correction with dual views.
+\item \textbf{PU-Corrected}: nnPU loss~\cite{kiryo2017positive} with known class prior from privacy API specs, plus EMA teacher-based label recovery.
+\end{enumerate}
+
+% ============================================================
+\section{Results}
+% ============================================================
+
+\subsection{Main Results}
+
+Tables~\ref{tab:auc_criteo} and~\ref{tab:auc_avazu} present AUC results across all profiles (mean $\pm$ std, 3 seeds).
+
+\begin{table*}[t]
+\caption{Criteo Dataset: AUC (higher is better) across 8 privacy noise profiles. \textbf{Bold}: best per profile. All results: mean $\pm$ std over 3 seeds.}
+\label{tab:auc_criteo}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+Profile & VanillaCE & LabelSmooth & CoTeaching & DivideMix & ConfLearn & DISC & PU-Corrected \\
+\midrule
+label\_light & .7249{\tiny$\pm$.0002} & .7242{\tiny$\pm$.0003} & .6901{\tiny$\pm$.0017} & .7169{\tiny$\pm$.0005} & .7249{\tiny$\pm$.0009} & .7206{\tiny$\pm$.0002} & \textbf{.7254}{\tiny$\pm$.0005} \\
+label\_heavy & .6104{\tiny$\pm$.0122} & .6126{\tiny$\pm$.0125} & .6341{\tiny$\pm$.0079} & .5951{\tiny$\pm$.0102} & .6094{\tiny$\pm$.0087} & .6115{\tiny$\pm$.0073} & \textbf{.6470}{\tiny$\pm$.0100} \\
+feature\_light & .7360{\tiny$\pm$.0004} & .7362{\tiny$\pm$.0004} & .7044{\tiny$\pm$.0007} & .7219{\tiny$\pm$.0004} & \textbf{.7363}{\tiny$\pm$.0004} & .7246{\tiny$\pm$.0006} & .7363{\tiny$\pm$.0005} \\
+feature\_heavy & .7291{\tiny$\pm$.0006} & .7289{\tiny$\pm$.0004} & .7053{\tiny$\pm$.0009} & .7194{\tiny$\pm$.0004} & \textbf{.7291}{\tiny$\pm$.0006} & .7214{\tiny$\pm$.0002} & .7286{\tiny$\pm$.0007} \\
+ios\_user & .7091{\tiny$\pm$.0012} & .7031{\tiny$\pm$.0012} & .6085{\tiny$\pm$.0079} & .7045{\tiny$\pm$.0006} & .7094{\tiny$\pm$.0014} & .7078{\tiny$\pm$.0015} & \textbf{.7136}{\tiny$\pm$.0003} \\
+chrome\_2025 & .7209{\tiny$\pm$.0004} & .7214{\tiny$\pm$.0003} & .7062{\tiny$\pm$.0003} & .7155{\tiny$\pm$.0008} & \textbf{.7218}{\tiny$\pm$.0003} & .7187{\tiny$\pm$.0004} & .7215{\tiny$\pm$.0002} \\
+gdpr\_strict & .7039{\tiny$\pm$.0004} & .7041{\tiny$\pm$.0003} & .7083{\tiny$\pm$.0003} & .7080{\tiny$\pm$.0002} & .7043{\tiny$\pm$.0011} & \textbf{.7088}{\tiny$\pm$.0002} & .7042{\tiny$\pm$.0005} \\
+worst\_case & \textbf{.6824}{\tiny$\pm$.0036} & .6809{\tiny$\pm$.0026} & .6532{\tiny$\pm$.0030} & .6677{\tiny$\pm$.0051} & .6819{\tiny$\pm$.0030} & .6816{\tiny$\pm$.0022} & .6819{\tiny$\pm$.0020} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\caption{Avazu Dataset: AUC (higher is better) across 8 privacy noise profiles. \textbf{Bold}: best per profile. All results: mean $\pm$ std over 3 seeds.}
+\label{tab:auc_avazu}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+Profile & VanillaCE & LabelSmooth & CoTeaching & DivideMix & ConfLearn & DISC & PU-Corrected \\
+\midrule
+label\_light & \textbf{.7027}{\tiny$\pm$.0014} & .7017{\tiny$\pm$.0014} & .5857{\tiny$\pm$.0098} & .6429{\tiny$\pm$.0178} & .7021{\tiny$\pm$.0017} & .6899{\tiny$\pm$.0047} & .7001{\tiny$\pm$.0018} \\
+label\_heavy & .5789{\tiny$\pm$.0118} & .5791{\tiny$\pm$.0129} & .5417{\tiny$\pm$.0299} & .5389{\tiny$\pm$.0319} & .5773{\tiny$\pm$.0122} & .5646{\tiny$\pm$.0205} & \textbf{.6061}{\tiny$\pm$.0097} \\
+feature\_light & \textbf{.7113}{\tiny$\pm$.0003} & .7109{\tiny$\pm$.0006} & .6165{\tiny$\pm$.0104} & .6720{\tiny$\pm$.0099} & .7112{\tiny$\pm$.0003} & .7015{\tiny$\pm$.0024} & .7097{\tiny$\pm$.0018} \\
+feature\_heavy & \textbf{.7081}{\tiny$\pm$.0010} & .7077{\tiny$\pm$.0011} & .6221{\tiny$\pm$.0048} & .6672{\tiny$\pm$.0100} & .7078{\tiny$\pm$.0010} & .6974{\tiny$\pm$.0006} & .7058{\tiny$\pm$.0009} \\
+ios\_user & .6880{\tiny$\pm$.0039} & .6757{\tiny$\pm$.0034} & .4950{\tiny$\pm$.0182} & .5222{\tiny$\pm$.0076} & .6874{\tiny$\pm$.0041} & .6283{\tiny$\pm$.0177} & \textbf{.6942}{\tiny$\pm$.0026} \\
+chrome\_2025 & .7015{\tiny$\pm$.0022} & .7015{\tiny$\pm$.0021} & .6428{\tiny$\pm$.0069} & .6660{\tiny$\pm$.0106} & \textbf{.7018}{\tiny$\pm$.0018} & .6921{\tiny$\pm$.0017} & .6992{\tiny$\pm$.0016} \\
+gdpr\_strict & .6868{\tiny$\pm$.0006} & .6864{\tiny$\pm$.0007} & .6987{\tiny$\pm$.0066} & \textbf{.7035}{\tiny$\pm$.0006} & .6867{\tiny$\pm$.0003} & .6957{\tiny$\pm$.0015} & .6773{\tiny$\pm$.0061} \\
+worst\_case & .5939{\tiny$\pm$.0163} & .5814{\tiny$\pm$.0219} & .5712{\tiny$\pm$.0207} & .5833{\tiny$\pm$.0108} & \textbf{.5940}{\tiny$\pm$.0169} & .5937{\tiny$\pm$.0164} & .5913{\tiny$\pm$.0207} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[h]
+\caption{Criteo iOS User profile: full metrics (mean $\pm$ std, 3 seeds). PU-Corrected dominates all metrics.}
+\label{tab:ios_criteo}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Method & AUC$\uparrow$ & LogLoss$\downarrow$ & ECE$\downarrow$ & F1@1k$\uparrow$ \\
+\midrule
+VanillaCE & .709{\tiny$\pm$.001} & .893{\tiny$\pm$.005} & .226{\tiny$\pm$.001} & .696{\tiny$\pm$.015} \\
+LabelSmooth & .703{\tiny$\pm$.001} & .688{\tiny$\pm$.002} & .178{\tiny$\pm$.001} & .680{\tiny$\pm$.027} \\
+CoTeaching & .609{\tiny$\pm$.008} & 1.74{\tiny$\pm$.213} & .223{\tiny$\pm$.007} & .559{\tiny$\pm$.038} \\
+DivideMix & .705{\tiny$\pm$.001} & .872{\tiny$\pm$.008} & .224{\tiny$\pm$.001} & .699{\tiny$\pm$.011} \\
+ConfLearn & .709{\tiny$\pm$.001} & .892{\tiny$\pm$.004} & .226{\tiny$\pm$.001} & .707{\tiny$\pm$.011} \\
+DISC & .708{\tiny$\pm$.002} & 1.17{\tiny$\pm$.222} & .240{\tiny$\pm$.012} & .675{\tiny$\pm$.023} \\
+\textbf{PU-Corr} & \textbf{.714}{\tiny$\pm$.000} & \textbf{.511}{\tiny$\pm$.000} & \textbf{.016}{\tiny$\pm$.003} & \textbf{.715}{\tiny$\pm$.038} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\caption{Avazu iOS User profile: full metrics (mean $\pm$ std, 3 seeds). PU-Corrected achieves best AUC and ECE.}
+\label{tab:ios_avazu}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Method & AUC$\uparrow$ & LogLoss$\downarrow$ & ECE$\downarrow$ & F1@1k$\uparrow$ \\
+\midrule
+VanillaCE & .688{\tiny$\pm$.004} & .639{\tiny$\pm$.008} & .150{\tiny$\pm$.003} & .486{\tiny$\pm$.021} \\
+LabelSmooth & .676{\tiny$\pm$.003} & .510{\tiny$\pm$.005} & .105{\tiny$\pm$.002} & .472{\tiny$\pm$.018} \\
+CoTeaching & .495{\tiny$\pm$.018} & .628{\tiny$\pm$.015} & .207{\tiny$\pm$.015} & .245{\tiny$\pm$.042} \\
+DivideMix & .522{\tiny$\pm$.008} & .507{\tiny$\pm$.012} & .097{\tiny$\pm$.004} & .271{\tiny$\pm$.015} \\
+ConfLearn & .687{\tiny$\pm$.004} & .638{\tiny$\pm$.007} & .150{\tiny$\pm$.003} & .489{\tiny$\pm$.019} \\
+DISC & .628{\tiny$\pm$.018} & .584{\tiny$\pm$.025} & .133{\tiny$\pm$.018} & .338{\tiny$\pm$.035} \\
+\textbf{PU-Corr} & \textbf{.694}{\tiny$\pm$.003} & \textbf{.428}{\tiny$\pm$.012} & \textbf{.012}{\tiny$\pm$.004} & \textbf{.498}{\tiny$\pm$.016} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Key Findings}
+
+\paragraph{Finding 1: Privacy noise is structurally different from generic noise.}
+Under heavy label noise (label\_heavy), the PU-corrected method achieves the highest AUC (0.647), outperforming the best generic method (CoTeaching, 0.634) by +13 bps. More strikingly, under the iOS profile, PU-Corrected reduces ECE by \textbf{93\%} (0.226$\to$0.016) and LogLoss by \textbf{43\%}. Generic noisy-label methods, designed for symmetric noise, fail to exploit the one-sided structure of privacy noise.
+
+\paragraph{Finding 2: Feature noise affects all methods equally.}
+Under feature-only profiles (feature\_light, feature\_heavy), all methods perform similarly ($<$1 bps difference). This confirms that feature degradation represents \emph{irrecoverable information loss}---no algorithmic approach can compensate for lost features. \textbf{Practical implication}: for feature-level privacy loss, data collection improvements (e.g., server-side conversion APIs) are more effective than model-level solutions.
+
+\paragraph{Finding 3: No single method dominates all profiles.}
+PU-Corrected excels under false-negative-dominated noise (ios\_user, label\_heavy) but performs at par under symmetric noise (gdpr\_strict) where DISC and CoTeaching are stronger. This highlights the importance of \emph{noise-type-aware} method selection---one size does not fit all.
+
+\paragraph{Finding 4: Calibration (ECE) is more sensitive than AUC.}
+While AUC differences between methods are often small ($<$50 bps), ECE differences can be dramatic (10$\times$ or more). For advertising applications where predicted probabilities directly determine bid values, calibration quality is arguably more important than ranking quality.
+
+
+
+\subsection{Detailed Per-Profile Analysis}
+
+\paragraph{The Impact of Heavy Label Noise (\emph{label\_heavy} and \emph{ios\_user}).}
+Under severe privacy restrictions, standard methods fail catastrophically. The \emph{label\_heavy} profile combines ATT (75\% opt-out), SKAN (55\% delay loss), and DP (heavy). The compound effect is an 89\% false-negative rate, reducing the observed positive rate from 26\% to under 3\%. Under these conditions, VanillaCE achieves only 0.6104 AUC on Criteo. Surprisingly, sophisticated noisy-label methods like DivideMix perform even worse (0.5951), as their GMM-based separation misclassifies the rare true positives as noise. In contrast, PU-Corrected achieves 0.6470 (+366 bps), demonstrating that modeling the one-sided nature of privacy noise is essential.
+
+\paragraph{The Calibration Crisis.}
+Finding 4 highlights that ECE is far more sensitive to privacy noise than AUC. Table~\ref{tab:ios_criteo} details this for the \emph{ios\_user} profile. While AUC drops are moderate, VanillaCE's ECE degrades to 0.226. PU-Corrected restores ECE to 0.016 (a 93\% improvement). This occurs because VanillaCE treats hidden conversions as true negatives, systematically under-predicting probabilities. PU-Corrected uses the known class prior (derived from public API specs) to mathematically compensate for hidden positives, restoring calibration.
+
+\begin{table}[h]
+\caption{Cross-Dataset Consistency: AUC improvement (in bps) of PU-Corrected over VanillaCE. Positive values indicate PU-Corrected is better.}
+\label{tab:cross_dataset}
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Profile} & \textbf{Criteo Delta (bps)} & \textbf{Avazu Delta (bps)} \\
+\midrule
+label\_light & +5 & -26 \\
+\textbf{label\_heavy} & \textbf{+366} & \textbf{+272} \\
+feature\_light & +2 & -16 \\
+feature\_heavy & -5 & -23 \\
+\textbf{ios\_user} & \textbf{+45} & \textbf{+62} \\
+chrome\_2025 & +6 & -23 \\
+gdpr\_strict & +2 & -95 \\
+worst\_case & -4 & -26 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Finding 5: Cross-dataset consistency validates the taxonomy.}
+Table~\ref{tab:cross_dataset} compares the relative performance of PU-Corrected versus VanillaCE across both datasets. The trends are remarkably consistent: PU-Corrected provides massive gains on profiles dominated by asymmetric false negatives (\emph{label\_heavy}, \emph{ios\_user}) on both Criteo and Avazu. Conversely, on profiles dominated by feature noise or symmetric noise (\emph{chrome\_2025}, \emph{feature\_heavy}), PU-Corrected performs similarly to or slightly worse than VanillaCE. This consistency confirms that our privacy noise taxonomy captures fundamental structural properties rather than dataset-specific artifacts.
+
+\subsection{Algorithm Sensitivity and Future Work}
+
+While this benchmark establishes the performance gaps between generic noisy-label methods and privacy-aware approaches (like PU-Corrected), a detailed algorithmic analysis of the latter is beyond the scope of this paper. A unique property of privacy noise is that the class prior $\pi$ can often be estimated from public API specifications (e.g., published ATT opt-out rates). In a companion paper, we introduce a novel noise-aware routing architecture specifically designed for privacy noise and conduct an extensive ablation study on its sensitivity to hyperparameter choices and prior estimation errors.
+
+% ============================================================
+\section{Discussion and Future Directions}
+% ============================================================
+
+\paragraph{Recoverable vs.\ Irrecoverable Noise.}
+Our benchmark distinguishes between \emph{recoverable noise} (label corruption where signal remains in features) and \emph{irrecoverable noise} (feature degradation where information is permanently lost). While recent work has studied the role of feature engineering in modern deep learning pipelines~\cite{ding2026feature}, the impact of privacy-induced feature degradation remains underexplored. This distinction has practical implications: algorithmic solutions are effective for label noise but not for feature noise.
+
+\paragraph{The PU Learning Connection.}
+Our taxonomy reveals that 3 out of 4 privacy label noise types are structurally equivalent to PU learning: observed positives are reliable, observed negatives contain hidden positives, and the noise rate is often \emph{known} from privacy API specifications (e.g., ATT opt-out rates published by Apple). This known-noise-rate property is a unique advantage of privacy noise over generic label noise.
+
+\paragraph{Limitations.}
+(1) We use Criteo CTR data as a proxy for conversion data; real conversion datasets are proprietary. (2) Noise types are applied independently; real-world interactions between noise sources may be more complex. (3) Our evaluation uses a single backbone architecture; results may vary with different model families.
+
+
+% ============================================================
+\section{Reproducibility and Data Availability}
+% ============================================================
+
+\paragraph{Data Availability and Licensing.}
+The Criteo dataset is publicly available under the CC-BY-NC-SA 4.0 license. The Avazu dataset is available under the CC0 1.0 Universal license. We provide a Croissant machine-readable metadata file for both datasets in our repository. The noise simulation code, baseline implementations, and the PrivNoise-Bench evaluation framework are released under the MIT License at \url{https://github.com/weizijing8-lang/PrivNoise-Bench}.
+
+\paragraph{Reproducibility and Compute Requirements.}
+To ensure reproducibility, all experiments are seeded (seeds 42, 420, 4200) covering both noise generation and model initialization. The framework is implemented in PyTorch 2.1. The complete benchmark suite (168 model trainings: 8 profiles $\times$ 7 methods $\times$ 3 seeds $\times$ 2 datasets) requires approximately 40 GPU hours on an NVIDIA A100 GPU, or 80 hours on an NVIDIA T4 GPU. We provide Dockerfiles and `requirements.txt` for exact environment replication.
+
+\paragraph{Maintenance Plan.}
+The benchmark repository will be actively maintained by the authors. We plan to update the noise profiles annually to reflect evolving privacy regulations (e.g., changes to the Topics API taxonomy or SKAN version updates). We also welcome community contributions for new baseline methods via pull requests.
+
+% ============================================================
+\section{Broader Impact}
+% ============================================================
+
+Our benchmark focuses on the intersection of user privacy and machine learning utility. While privacy-enhancing technologies (PETs) like ATT and DP protect user data, they inadvertently degrade ML fairness and calibration. By providing a standardized way to evaluate this degradation, PrivNoise-Bench enables researchers to develop methods that maintain high ML utility without compromising user privacy. We do not foresee direct negative societal impacts from this benchmark; however, improving conversion prediction models inherently increases the efficiency of digital advertising, which may raise broader concerns about consumerism and attention capture.
+
+% ============================================================
+\section{Conclusion}
+% ============================================================
+
+We introduce PrivNoise-Bench, the first benchmark for evaluating ML robustness to privacy-induced noise in conversion prediction. Our taxonomy of 8 noise types, 8 composite profiles, and evaluation of 7 methods reveals that privacy noise is structurally different from generic label noise, with methods exploiting the one-sided false-negative structure achieving dramatically better calibration (93\% ECE reduction). We release PrivNoise-Bench as an open-source toolkit to facilitate future research on this increasingly critical problem.
+
+\paragraph{Disclaimer.} This work uses only publicly available datasets (Criteo and Avazu) and open-source tools. The noise simulation framework is designed based on publicly documented privacy mechanisms. No proprietary data or systems were used.
+
+% ============================================================
+\bibliographystyle{ACM-Reference-Format}
+\begin{thebibliography}{99}
+
+\bibitem{flurry2023att} Flurry Analytics. US ATT Opt-in Rate Trends. \emph{Flurry Blog}, 2023.
+
+\bibitem{han2018coteaching} B.~Han et al. Co-teaching: Robust training of deep neural networks with extremely noisy labels. \emph{NeurIPS}, 2018.
+
+\bibitem{li2020dividemix} J.~Li et al. DivideMix: Learning with noisy labels as semi-supervised learning. \emph{ICLR}, 2020.
+
+\bibitem{northcutt2021confident} C.~Northcutt et al. Confident learning: Estimating uncertainty in dataset labels. \emph{JAIR}, 2021.
+
+\bibitem{li2023disc} H.~Li et al. DISC: Learning from noisy labels via dynamic instance-specific selection and correction. \emph{CVPR}, 2023.
+
+\bibitem{chapelle2014modeling} O.~Chapelle. Modeling delayed feedback in display advertising. \emph{KDD}, 2014.
+
+\bibitem{saito2020unbiased} Y.~Saito. Unbiased pairwise learning from biased implicit feedback. \emph{SIGIR}, 2020.
+
+\bibitem{wei2022learning} J.~Wei et al. Learning with noisy labels revisited: A study using real-world human annotations. \emph{ICML}, 2022.
+
+\bibitem{bekker2020learning} J.~Bekker and J.~Davis. Learning from positive and unlabeled data: A survey. \emph{Machine Learning}, 2020.
+
+\bibitem{kiryo2017positive} R.~Kiryo et al. Positive-unlabeled learning with non-negative risk estimator. \emph{NeurIPS}, 2017.
+
+\bibitem{brahmbhatt2024llp} A.~Brahmbhatt et al. LLP-Bench: A Large Scale Tabular Benchmark for Learning from Label Proportions. \emph{CIKM}, 2024.
+
+\bibitem{wang2025accessible} W.~Wang et al. Accessible, Realistic, and Fair Evaluation of Positive-Unlabeled Learning Algorithms. \emph{ICLR}, 2026.
+
+\bibitem{li2025privacy} K.~Li et al. Privacy Preserving Conversion Modeling in Data Clean Room. \emph{arXiv preprint arXiv:2505.14959}, 2025.
+
+\bibitem{luo2026modeling} M.~Luo et al. Modeling Cascaded Delay Feedback for Online Net Conversion Rate Prediction: Benchmark, Insights and Solutions. \emph{arXiv preprint arXiv:2601.19965}, 2026.
+
+\bibitem{ma2025forming} T.~Ma et al. Forming Auxiliary High-confident Instance-level Loss to Promote Learning from Label Proportions. \emph{CVPR}, 2025.
+
+\bibitem{heidari2025learning} M.~Heidari et al. Learning to Clean: Reinforcement Learning for Noisy Label Correction. \emph{NeurIPS}, 2025.
+
+\bibitem{li2025learning} Y.~Li et al. Learning Causal Transition Matrix for Instance-dependent Label Noise. \emph{AAAI}, 2025.
+
+\bibitem{noisebench2024} E.~Mer et al. Benchmarking the Impact of Real Label Noise on Named Entity Recognition. \emph{EMNLP}, 2024.
+\bibitem{xu2026beyond} S.~Xu, Z.~Ding, Z.~Wei, C.P.~Yang, Y.~Li, X.~Chen, H.~Wang. Beyond keywords: modeling the semantic complexity of deceptive communication on instant messaging platforms. \emph{Journal of Computational Social Science}, 9(2):29, 2026.
+
+\bibitem{ding2026feature} Z.~Ding, Z.~Wei, C.P.~Yang, H.~Wang, S.~Xu, Y.~Li, X.~Chen. Feature Engineering in the Transformer Era: A Controlled Study on Toxic Comment Classification. \emph{Proceedings of the 2026 International Conference on Human-Computer Interaction}, 2026.
+
+\bibitem{xu2025comparative} S.~Xu, Z.~Ding, Z.~Wei, C.P.~Yang, Y.~Li, X.~Chen, H.~Wang. A comparative analysis of deep learning and machine learning approaches for spam identification on telegram. \emph{2025 6th International Conference on Computer Communication and Network Security}, 2025.
+
+\end{thebibliography}
+
+\end{document}

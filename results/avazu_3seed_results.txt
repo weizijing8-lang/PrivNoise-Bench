@@ -1,0 +1,104 @@
+PrivNoise-Bench: AVAZU Results (3 seeds)
+======================================================================
+
+1. ConvClean vs VanillaCE (AUC delta in bps):
+    label_light          | Vanilla=0.7027 | ConvClean=0.7001 (-26 bps ±18) | Best=VanillaCE (0.7027)
+    label_heavy          | Vanilla=0.5789 | ConvClean=0.6061 (+272 bps ±97) | Best=ConvClean (0.6061)
+    feature_light        | Vanilla=0.7113 | ConvClean=0.7097 (-16 bps ±18) | Best=VanillaCE (0.7113)
+    feature_heavy        | Vanilla=0.7081 | ConvClean=0.7058 (-23 bps ±9) | Best=VanillaCE (0.7081)
+    ios_user             | Vanilla=0.6880 | ConvClean=0.6942 (+62 bps ±26) | Best=ConvClean (0.6942)
+    chrome_2025          | Vanilla=0.7015 | ConvClean=0.6992 (-23 bps ±16) | Best=ConfidentLearning (0.7018)
+    gdpr_strict          | Vanilla=0.6868 | ConvClean=0.6773 (-95 bps ±61) | Best=DivideMix (0.7035)
+    worst_case           | Vanilla=0.5939 | ConvClean=0.5913 (-26 bps ±207) | Best=ConfidentLearning (0.5940)
+
+2. Method Robustness (avg rank):
+    VanillaCE            | Avg Rank=2.1 | Best=1 | Worst=4
+    LabelSmoothing       | Avg Rank=3.6 | Best=2 | Worst=6
+    CoTeaching           | Avg Rank=6.2 | Best=2 | Worst=7
+    DivideMix            | Avg Rank=5.4 | Best=1 | Worst=7
+    ConfidentLearning    | Avg Rank=2.5 | Best=1 | Worst=5
+    DISC                 | Avg Rank=4.5 | Best=3 | Worst=5
+    ConvClean            | Avg Rank=3.6 | Best=1 | Worst=7
+
+3. Calibration (ECE) — ios_user:
+    VanillaCE            | ECE=0.1502±0.0020
+    LabelSmoothing       | ECE=0.1054±0.0002
+    CoTeaching           | ECE=0.2069±0.0581
+    DivideMix            | ECE=0.0966±0.0929
+    ConfidentLearning    | ECE=0.1502±0.0021
+    DISC                 | ECE=0.1334±0.0081
+    ConvClean            | ECE=0.0115±0.0011
+
+4. Full AUC Table:
+
+  label_light:
+    VanillaCE            | AUC=0.7027±0.0014 | LL=0.4314 | ECE=0.0382 | F1=0.5023
+    LabelSmoothing       | AUC=0.7017±0.0014 | LL=0.4338 | ECE=0.0357 | F1=0.5013
+    CoTeaching           | AUC=0.5857±0.0098 | LL=0.5684 | ECE=0.1245 | F1=0.3173
+    DivideMix            | AUC=0.6429±0.0178 | LL=0.4722 | ECE=0.0913 | F1=0.4307
+    ConfidentLearning    | AUC=0.7021±0.0017 | LL=0.4314 | ECE=0.0377 | F1=0.4967
+    DISC                 | AUC=0.6899±0.0047 | LL=0.4408 | ECE=0.0475 | F1=0.4800
+    ConvClean            | AUC=0.7001±0.0018 | LL=0.4452 | ECE=0.0759 | F1=0.4730
+
+  label_heavy:
+    VanillaCE            | AUC=0.5789±0.0118 | LL=0.4920 | ECE=0.1074 | F1=0.2357
+    LabelSmoothing       | AUC=0.5791±0.0129 | LL=0.5050 | ECE=0.1296 | F1=0.2360
+    CoTeaching           | AUC=0.5417±0.0299 | LL=0.5389 | ECE=0.0973 | F1=0.2660
+    DivideMix            | AUC=0.5389±0.0319 | LL=0.5138 | ECE=0.1383 | F1=0.2073
+    ConfidentLearning    | AUC=0.5773±0.0122 | LL=0.4919 | ECE=0.1075 | F1=0.2550
+    DISC                 | AUC=0.5646±0.0205 | LL=0.4835 | ECE=0.0874 | F1=0.2173
+    ConvClean            | AUC=0.6061±0.0097 | LL=0.6858 | ECE=0.3226 | F1=0.3127
+
+  feature_light:
+    VanillaCE            | AUC=0.7113±0.0003 | LL=0.4205 | ECE=0.0063 | F1=0.5263
+    LabelSmoothing       | AUC=0.7109±0.0006 | LL=0.4269 | ECE=0.0367 | F1=0.5263
+    CoTeaching           | AUC=0.6165±0.0104 | LL=0.6387 | ECE=0.1665 | F1=0.3337
+    DivideMix            | AUC=0.6720±0.0099 | LL=0.4686 | ECE=0.1021 | F1=0.4567
+    ConfidentLearning    | AUC=0.7112±0.0003 | LL=0.4206 | ECE=0.0065 | F1=0.5260
+    DISC                 | AUC=0.7015±0.0024 | LL=0.4472 | ECE=0.0664 | F1=0.4923
+    ConvClean            | AUC=0.7097±0.0018 | LL=0.4222 | ECE=0.0090 | F1=0.5017
+
+  feature_heavy:
+    VanillaCE            | AUC=0.7081±0.0010 | LL=0.4218 | ECE=0.0079 | F1=0.5310
+    LabelSmoothing       | AUC=0.7077±0.0011 | LL=0.4280 | ECE=0.0380 | F1=0.5297
+    CoTeaching           | AUC=0.6221±0.0048 | LL=0.6062 | ECE=0.1657 | F1=0.3183
+    DivideMix            | AUC=0.6672±0.0100 | LL=0.4687 | ECE=0.1006 | F1=0.4490
+    ConfidentLearning    | AUC=0.7078±0.0010 | LL=0.4219 | ECE=0.0074 | F1=0.5300
+    DISC                 | AUC=0.6974±0.0006 | LL=0.4484 | ECE=0.0669 | F1=0.4997
+    ConvClean            | AUC=0.7058±0.0009 | LL=0.4231 | ECE=0.0085 | F1=0.5120
+
+  ios_user:
+    VanillaCE            | AUC=0.6880±0.0039 | LL=0.6390 | ECE=0.1502 | F1=0.4857
+    LabelSmoothing       | AUC=0.6757±0.0034 | LL=0.5099 | ECE=0.1054 | F1=0.4717
+    CoTeaching           | AUC=0.4950±0.0182 | LL=0.6276 | ECE=0.2069 | F1=0.1850
+    DivideMix            | AUC=0.5222±0.0076 | LL=0.5069 | ECE=0.0966 | F1=0.1530
+    ConfidentLearning    | AUC=0.6874±0.0041 | LL=0.6391 | ECE=0.1502 | F1=0.4890
+    DISC                 | AUC=0.6283±0.0177 | LL=0.5843 | ECE=0.1334 | F1=0.2853
+    ConvClean            | AUC=0.6942±0.0026 | LL=0.4279 | ECE=0.0115 | F1=0.4980
+
+  chrome_2025:
+    VanillaCE            | AUC=0.7015±0.0022 | LL=0.4499 | ECE=0.0831 | F1=0.5160
+    LabelSmoothing       | AUC=0.7015±0.0021 | LL=0.4648 | ECE=0.1074 | F1=0.5230
+    CoTeaching           | AUC=0.6428±0.0069 | LL=0.5598 | ECE=0.1185 | F1=0.3230
+    DivideMix            | AUC=0.6660±0.0106 | LL=0.4871 | ECE=0.1301 | F1=0.4677
+    ConfidentLearning    | AUC=0.7018±0.0018 | LL=0.4497 | ECE=0.0828 | F1=0.5153
+    DISC                 | AUC=0.6921±0.0017 | LL=0.4421 | ECE=0.0555 | F1=0.5000
+    ConvClean            | AUC=0.6992±0.0016 | LL=0.4514 | ECE=0.0848 | F1=0.5137
+
+  gdpr_strict:
+    VanillaCE            | AUC=0.6868±0.0006 | LL=0.5260 | ECE=0.1812 | F1=0.5027
+    LabelSmoothing       | AUC=0.6864±0.0007 | LL=0.5401 | ECE=0.1964 | F1=0.5043
+    CoTeaching           | AUC=0.6987±0.0066 | LL=0.4410 | ECE=0.0238 | F1=0.4313
+    DivideMix            | AUC=0.7035±0.0006 | LL=0.4242 | ECE=0.0107 | F1=0.5123
+    ConfidentLearning    | AUC=0.6867±0.0003 | LL=0.5268 | ECE=0.1823 | F1=0.5040
+    DISC                 | AUC=0.6957±0.0015 | LL=0.4413 | ECE=0.0497 | F1=0.4140
+    ConvClean            | AUC=0.6773±0.0061 | LL=0.5342 | ECE=0.1891 | F1=0.4980
+
+  worst_case:
+    VanillaCE            | AUC=0.5939±0.0163 | LL=0.4672 | ECE=0.0415 | F1=0.2240
+    LabelSmoothing       | AUC=0.5814±0.0219 | LL=0.4614 | ECE=0.0075 | F1=0.1970
+    CoTeaching           | AUC=0.5712±0.0207 | LL=0.5652 | ECE=0.0834 | F1=0.1470
+    DivideMix            | AUC=0.5833±0.0108 | LL=0.4789 | ECE=0.0476 | F1=0.2170
+    ConfidentLearning    | AUC=0.5940±0.0169 | LL=0.4670 | ECE=0.0411 | F1=0.2197
+    DISC                 | AUC=0.5937±0.0164 | LL=0.4672 | ECE=0.0415 | F1=0.2230
+    ConvClean            | AUC=0.5913±0.0207 | LL=0.4671 | ECE=0.0408 | F1=0.2190

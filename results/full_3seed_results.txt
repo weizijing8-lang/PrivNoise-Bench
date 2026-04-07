@@ -1,0 +1,38 @@
+KEY FINDINGS (across 3 seeds)
+
+1. ConvClean vs VanillaCE (AUC delta in bps):
+    label_light          | Vanilla=0.7249 | ConvClean=0.7254 (+5 bps (±5)) | Best=ConvClean (0.7254)
+    label_heavy          | Vanilla=0.6104 | ConvClean=0.6470 (+366 bps (±100)) | Best=ConvClean (0.6470)
+    feature_light        | Vanilla=0.7360 | ConvClean=0.7363 (+2 bps (±5)) | Best=ConfidentLearning (0.7363)
+    feature_heavy        | Vanilla=0.7291 | ConvClean=0.7286 (-5 bps (±7)) | Best=ConfidentLearning (0.7291)
+    ios_user             | Vanilla=0.7091 | ConvClean=0.7136 (+45 bps (±3)) | Best=ConvClean (0.7136)
+    chrome_2025          | Vanilla=0.7209 | ConvClean=0.7215 (+6 bps (±2)) | Best=ConfidentLearning (0.7218)
+    gdpr_strict          | Vanilla=0.7039 | ConvClean=0.7042 (+2 bps (±5)) | Best=DISC (0.7088)
+    worst_case           | Vanilla=0.6824 | ConvClean=0.6819 (-4 bps (±20)) | Best=VanillaCE (0.6824)
+
+2. Method Robustness (avg rank across all profiles):
+    VanillaCE            | Avg Rank=3.6 | Best=1 | Worst=7
+    LabelSmoothing       | Avg Rank=4.1 | Best=3 | Worst=6
+    CoTeaching           | Avg Rank=5.8 | Best=2 | Worst=7
+    DivideMix            | Avg Rank=5.6 | Best=3 | Worst=7
+    ConfidentLearning    | Avg Rank=2.4 | Best=1 | Worst=6
+    DISC                 | Avg Rank=4.1 | Best=1 | Worst=5
+    ConvClean            | Avg Rank=2.4 | Best=1 | Worst=5
+
+3. Calibration (ECE) — ios_user profile:
+    VanillaCE            | ECE=0.2262 ±0.0006
+    LabelSmoothing       | ECE=0.1782 ±0.0009
+    CoTeaching           | ECE=0.2233 ±0.0068
+    DivideMix            | ECE=0.2235 ±0.0010
+    ConfidentLearning    | ECE=0.2262 ±0.0005
+    DISC                 | ECE=0.2405 ±0.0120
+    ConvClean            | ECE=0.0161 ±0.0032
+
+ios_user full metrics:
+    VanillaCE            | AUC=0.7091±0.0012 | LL=0.8927±0.0053 | ECE=0.2262±0.0006 | F1=0.6960±0.0153
+    LabelSmoothing       | AUC=0.7031±0.0012 | LL=0.6881±0.0017 | ECE=0.1782±0.0009 | F1=0.6803±0.0273
+    CoTeaching           | AUC=0.6085±0.0079 | LL=1.7433±0.2132 | ECE=0.2233±0.0068 | F1=0.5587±0.0376
+    DivideMix            | AUC=0.7045±0.0006 | LL=0.8720±0.0078 | ECE=0.2235±0.0010 | F1=0.6990±0.0107
+    ConfidentLearning    | AUC=0.7094±0.0014 | LL=0.8921±0.0043 | ECE=0.2262±0.0005 | F1=0.7073±0.0113
+    DISC                 | AUC=0.7078±0.0015 | LL=1.1745±0.2215 | ECE=0.2405±0.0120 | F1=0.6747±0.0233
+    ConvClean            | AUC=0.7136±0.0003 | LL=0.5113±0.0003 | ECE=0.0161±0.0032 | F1=0.7147±0.0381

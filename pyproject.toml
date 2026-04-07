@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "privnoise-bench"
+version = "0.1.0"
+description = "A benchmark for privacy-induced noise in conversion prediction"
+readme = "README_PKG.md"
+license = {text = "MIT"}
+requires-python = ">=3.8"
+authors = [
+    {name = "PrivNoise-Bench Authors"},
+]
+keywords = [
+    "noisy labels", "privacy", "conversion prediction",
+    "ATT", "SKAN", "differential privacy", "PU learning",
+    "benchmark", "ad tech",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=1.21",
+    "scikit-learn>=1.0",
+]
+
+[project.optional-dependencies]
+full = [
+    "torch>=1.10",
+    "pandas>=1.3",
+    "matplotlib>=3.4",
+]
+
+[project.scripts]
+privnoise-bench = "privnoise_bench.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["privnoise_bench*"]
